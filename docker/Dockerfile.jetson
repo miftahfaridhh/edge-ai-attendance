@@ -1,0 +1,82 @@
+# Inference Dockerfile for Jetson Nano
+# Target: NVIDIA Jetson Nano Developer Kit (JetPack 4.6.6)
+
+# Base image with TensorRT for Jetson
+FROM nvcr.io/nvidia/l4t-tensorrt:r8.5.2-runtime
+
+# Prevent interactive prompts
+ENV DEBIAN_FRONTEND=noninteractive
+ENV TZ=Asia/Jakarta
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.8 \
+    python3.8-dev \
+    python3-pip \
+    build-essential \
+    cmake \
+    git \
+    wget \
+    libgl1-mesa-glx \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    libopencv-dev \
+    libpq-dev \
+    v4l-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Upgrade pip
+RUN python3 -m pip install --upgrade pip setuptools wheel
+
+# Set working directory
+WORKDIR /app
+
+# Install Python dependencies for inference
+# Note: Keep minimal for Jetson memory constraints
+RUN pip3 install --no-cache-dir \
+    numpy==1.23.5 \
+    opencv-python-headless==4.8.0.74 \
+    pillow==10.0.0 \
+    pycuda==2022.2.2 \
+    fastapi==0.109.0 \
+    uvicorn==0.27.0 \
+    python-multipart==0.0.6 \
+    sqlalchemy==2.0.25 \
+    asyncpg==0.29.0 \
+    pydantic==2.5.3 \
+    pydantic-settings==2.1.0 \
+    aiofiles==23.2.1
+
+# Copy source code
+COPY src/ ./src/
+COPY database/ ./database/
+
+# Create directories
+RUN mkdir -p /app/models /app/data /app/embeddings /app/logs
+
+# Copy pre-built TensorRT engines (built on Jetson)
+# These will be mounted or copied during deployment
+# COPY models/*.engine ./models/
+
+# Environment variables
+ENV PYTHONPATH=/app
+ENV CUDA_VISIBLE_DEVICES=0
+
+# Jetson-specific optimizations
+ENV OPENBLAS_CORETYPE=ARMV8
+ENV OMP_NUM_THREADS=4
+
+# Memory optimization for Jetson Nano (4GB)
+ENV MALLOC_TRIM_THRESHOLD_=100000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+# Expose API port
+EXPOSE 8000
+
+# Run the API server
+CMD ["python3", "-m", "uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

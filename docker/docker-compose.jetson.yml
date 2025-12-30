@@ -1,0 +1,96 @@
+# Docker Compose for Jetson Nano Deployment
+# Optimized for resource-constrained environment
+
+version: '3.8'
+
+services:
+  # PostgreSQL Database (lightweight)
+  postgres:
+    image: postgres:15-alpine
+    container_name: attendance-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-attendance}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-attendance123}
+      POSTGRES_DB: ${POSTGRES_DB:-attendance}
+      # Optimize for Jetson memory
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=128MB"
+      - "-c"
+      - "max_connections=20"
+      - "-c"
+      - "work_mem=4MB"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-attendance}"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # Attendance API Server (Jetson optimized)
+  api:
+    image: attendance-jetson:latest
+    container_name: attendance-api
+    runtime: nvidia
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-attendance}:${POSTGRES_PASSWORD:-attendance123}@postgres:5432/${POSTGRES_DB:-attendance}
+      - DETECTOR_PATH=/app/models/retinaface.engine
+      - RECOGNIZER_PATH=/app/models/arcface.engine
+      - ANTISPOOFING_PATH=/app/models/minifasnet.engine
+      - EMBEDDING_STORE_PATH=/app/embeddings/store.pkl
+      - LOG_LEVEL=INFO
+      # Jetson optimizations
+      - OMP_NUM_THREADS=4
+      - OPENBLAS_CORETYPE=ARMV8
+    volumes:
+      - ./models:/app/models:ro
+      - embeddings_data:/app/embeddings
+      - logs_data:/app/logs
+    devices:
+      - /dev/video0:/dev/video0  # Webcam
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G  # Leave ~1.5GB for system and GPU
+
+  # Static frontend server
+  frontend:
+    image: nginx:alpine
+    container_name: attendance-frontend
+    volumes:
+      - ./frontend-dist:/usr/share/nginx/html:ro
+      - ./nginx-jetson.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+volumes:
+  postgres_data:
+  embeddings_data:
+  logs_data:
+
+networks:
+  default:
+    name: attendance-network

@@ -1,0 +1,72 @@
+# Training Dockerfile for Face Recognition Models
+# Target: Server with NVIDIA RTX 5090 (CUDA 13.0)
+
+FROM nvidia/cuda:12.4.1-cudnn-devel-ubuntu22.04
+
+# Prevent interactive prompts
+ENV DEBIAN_FRONTEND=noninteractive
+ENV TZ=Asia/Jakarta
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.11 \
+    python3.11-dev \
+    python3.11-venv \
+    python3-pip \
+    build-essential \
+    cmake \
+    git \
+    wget \
+    curl \
+    libgl1-mesa-glx \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    libopencv-dev \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set Python 3.11 as default
+RUN update-alternatives --install /usr/bin/python python /usr/bin/python3.11 1 \
+    && update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.11 1
+
+# Upgrade pip
+RUN python -m pip install --upgrade pip setuptools wheel
+
+# Set working directory
+WORKDIR /app
+
+# Install PyTorch with CUDA support
+RUN pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124
+
+# Copy requirements first for layer caching
+COPY pyproject.toml .
+
+# Install training dependencies
+RUN pip install ".[training]"
+
+# Install additional training tools
+RUN pip install \
+    insightface \
+    mxnet \
+    onnx \
+    onnxruntime-gpu \
+    onnxsim \
+    tensorrt
+
+# Copy source code
+COPY src/ ./src/
+COPY training/ ./training/
+COPY database/ ./database/
+
+# Create directories for models and data
+RUN mkdir -p /app/models /app/data /app/logs /app/exports
+
+# Environment variables
+ENV PYTHONPATH=/app
+ENV CUDA_VISIBLE_DEVICES=0,1
+ENV TORCH_CUDA_ARCH_LIST="8.9"
+
+# Default command - training shell
+CMD ["bash"]
