@@ -4,6 +4,12 @@
 # Base image with TensorRT for Jetson
 FROM nvcr.io/nvidia/l4t-tensorrt:r8.5.2-runtime
 
+LABEL maintainer="miftahfaridhh"
+LABEL description="Face Recognition Inference on Jetson Nano"
+LABEL org.opencontainers.image.source="https://github.com/miftahfaridhh/edge-ai-attendance"
+LABEL org.opencontainers.image.description="Face Recognition Attendance System for Jetson Nano"
+LABEL org.opencontainers.image.licenses="MIT"
+
 # Prevent interactive prompts
 ENV DEBIAN_FRONTEND=noninteractive
 ENV TZ=Asia/Jakarta

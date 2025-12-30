@@ -3,6 +3,12 @@
 
 FROM nvidia/cuda:12.4.1-cudnn-devel-ubuntu22.04
 
+LABEL maintainer="miftahfaridhh"
+LABEL description="Face Recognition Training Environment"
+LABEL org.opencontainers.image.source="https://github.com/miftahfaridhh/edge-ai-attendance"
+LABEL org.opencontainers.image.description="Face Recognition Attendance System Training"
+LABEL org.opencontainers.image.licenses="MIT"
+
 # Prevent interactive prompts
 ENV DEBIAN_FRONTEND=noninteractive
 ENV TZ=Asia/Jakarta
